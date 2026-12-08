@@ -1,0 +1,32 @@
+name: Publish offline report
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-report.yml
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Attach the verified offline files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git clone --depth=1 --branch main "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" report
+          cd report
+          sha256sum -c <<'HASHES'
+          86128fa88535435788c24a5e337d0d772a7ac435afcb96b842e3dc119487fc27  railway-sensing-report-mobile.html
+          6d5fe5623238bbd45b7084d94d33b52f1b586d7b8d58cf85de36931684898821  railway-sensing-report-mobile.pdf
+          HASHES
+          tag=v2026.12.08
+          for file in railway-sensing-report-mobile.pdf railway-sensing-report-mobile.html; do
+            assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/473126266/assets")
+            if ! jq -e --arg name "$file" '.[] | select(.name == $name and .state == "uploaded")' <<< "$assets" >/dev/null; then
+              gh release upload "$tag" "$file" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
+          gh release edit "$tag" --draft=false --latest --repo "$GITHUB_REPOSITORY"
